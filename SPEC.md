@@ -209,12 +209,15 @@ A file nobody can act on must reach a human, not just the log:
   run can be followed on an instance that has no Zulip.
 - A monthly job (`Camt053MonthlyCheck`) reports the previous month to Zulip,
   whether a monthly file arrived or not: what the fetch job recorded, and for
-  every open reconcilable account of the entity the bank lines still not
-  reconciled and the gap between the Dolibarr balance on the value date and the
-  PostFinance closing balance (CLBD) read from the archived statements. An
-  account with no closing balance for the month is reported as such. The
-  unreconciled lines link to `month.php`, the reconciliation screen of the
-  account over the month, built from every statement archived for it.
+  every open reconcilable account of the entity with statements archived for
+  the month the bank lines still not reconciled and the gap between the
+  Dolibarr balance on the value date and the PostFinance closing balance (CLBD)
+  read from the archived statements. A gap comes with the lines of the month
+  still to reconcile, as listed by `month.php`, the reconciliation screen of
+  the account over the month built from every statement archived for it, which
+  each account links to. An account with no closing balance for the month is
+  reported as such. Accounts with no statement archived for the month are
+  listed by name only.
 - An alert reports. It never reconciles and never pays.
 
 ---
