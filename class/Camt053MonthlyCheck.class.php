@@ -23,8 +23,12 @@
  *             between the Dolibarr and PostFinance balances.
  */
 
+require_once DOL_DOCUMENT_ROOT . '/compta/bank/class/account.class.php';
+require_once __DIR__ . '/BankStatementMatcher.class.php';
 require_once __DIR__ . '/Camt053ArchivedMonth.class.php';
 require_once __DIR__ . '/Camt053ProcessedFile.class.php';
+require_once __DIR__ . '/Camt053UnreconciledTable.class.php';
+require_once __DIR__ . '/DatabaseBankStatementLoader.class.php';
 require_once __DIR__ . '/ZulipNotifier.class.php';
 
 /**
@@ -85,9 +89,28 @@ class Camt053MonthlyCheck
 			$totals['files'], $totals['auto'], $totals['ambiguous'], $totals['unmatched'], $totals['errors']
 		);
 
+		$numReleve = date('Ym', strtotime($firstDay));
+		$controlled = array();
+		$notControlled = array();
 		foreach ($accounts as $account) {
+			$processors = Camt053ArchivedMonth::load($this->db, (int) $account->rowid, $numReleve);
+			if (empty($processors)) {
+				$notControlled[] = '- ' . $account->label;
+				continue;
+			}
+			$controlled[] = '';
+			$controlled = array_merge($controlled, $this->accountLines($account, $processors, $firstDay, $lastDay));
+		}
+
+		if (!empty($controlled)) {
 			$lines[] = '';
-			$lines = array_merge($lines, $this->accountLines($account, $firstDay, $lastDay));
+			$lines[] = '**Accounts controlled**:';
+			$lines = array_merge($lines, $controlled);
+		}
+		if (!empty($notControlled)) {
+			$lines[] = '';
+			$lines[] = '**Accounts not controlled**:';
+			$lines = array_merge($lines, $notControlled);
 		}
 
 		if ($this->error !== '') {
@@ -139,59 +162,101 @@ class Camt053MonthlyCheck
 	}
 
 	/**
-	 * Report lines of one bank account.
+	 * Report lines of one bank account with statements archived for the month.
 	 *
-	 * @param stdClass $account  Bank account row
-	 * @param string   $firstDay First day of the month, Y-m-d
-	 * @param string   $lastDay  Last day of the month, Y-m-d
+	 * @param stdClass               $account    Bank account row
+	 * @param Camt053FileProcessor[] $processors Statements archived for the month
+	 * @param string                 $firstDay   First day of the month, Y-m-d
+	 * @param string                 $lastDay    Last day of the month, Y-m-d
 	 * @return array<int,string> Markdown lines
 	 */
-	private function accountLines($account, string $firstDay, string $lastDay): array
+	private function accountLines($account, array $processors, string $firstDay, string $lastDay): array
 	{
 		$id = (int) $account->rowid;
+		$currency = ' ' . $account->currency_code;
+		$link = '[Access statement](' . dol_buildpath('/camt053readerandlink/month.php', 2) . '?account=' . $id . '&month=' . date('Ym', strtotime($firstDay)) . ')';
 
 		$lines = array();
-		$lines[] = '**' . $account->label . '** (' . $account->ref . ', ' . $account->currency_code . ')';
+		$lines[] = '- **' . $account->label . '** (' . $account->ref . ', ' . $account->currency_code . ')';
 
-		$closing = $this->closingBalance($id, $firstDay, $lastDay);
+		$closing = $this->closingBalance($id, $processors, $firstDay, $lastDay);
 		if ($closing === null) {
-			$lines[] = ':x: No PostFinance closing balance received for the month';
+			$lines[] = ':x: No PostFinance closing balance received for the month - ' . $link;
 		} else {
 			$dolibarr = $this->dolibarrBalance($id, $closing['date']);
 			$gap = $dolibarr - $closing['amount'];
-			$line = (abs($gap) < 0.005 ? ':white_check_mark:' : ':x:') . ' Balance on ' . $closing['date'];
-			$line .= ': PostFinance ' . number_format($closing['amount'], 2) . ', Dolibarr ' . number_format($dolibarr, 2);
+			$lines[] = (abs($gap) < 0.005 ? ':white_check_mark:' : ':x:') . ' Balance on ' . $closing['date'] . ' - ' . $link . ':';
+			$lines[] = '';
+			$lines[] = '|Source|Balance|';
+			$lines[] = '|--|--|';
+			$lines[] = '|Bank statement (PostFinance)|**' . number_format($closing['amount'], 2) . $currency . '**|';
+			$lines[] = '|Dolibarr|**' . number_format($dolibarr, 2) . $currency . '**|';
 			if (abs($gap) >= 0.005) {
-				$line .= ', gap ' . number_format($gap, 2);
+				$lines[] = '';
+				$table = $this->unreconciledTable($id, $processors, $firstDay, $lastDay);
+				$lines[] = 'Gap: **' . number_format($gap, 2) . $currency . '**' . (empty($table) ? '' : ', coming from:');
+				if (!empty($table)) {
+					$lines[] = '';
+					$lines = array_merge($lines, $table);
+				}
 			}
-			$lines[] = $line;
+			$lines[] = '';
 		}
 
 		$unreconciled = $this->unreconciledLines($id, $firstDay, $lastDay);
 		if ($unreconciled['nb'] === 0) {
-			$lines[] = ':white_check_mark: Every bank line of the month is reconciled';
+			$lines[] = ':white_check_mark: Every bank line available in Dolibarr is reconciled';
 		} else {
-			$url = dol_buildpath('/camt053readerandlink/month.php', 2) . '?account=' . $id . '&month=' . date('Ym', strtotime($firstDay));
-			$lines[] = ':warning: [' . $unreconciled['nb'] . ' bank line(s) of the month not reconciled, total ' . number_format($unreconciled['total'], 2) . '](' . $url . ')';
+			$lines[] = ':warning: ' . $unreconciled['nb'] . ' bank line(s) of the month not reconciled, total ' . number_format($unreconciled['total'], 2) . $currency;
 		}
 
 		return $lines;
 	}
 
 	/**
+	 * Lines of the month screen still to reconcile, as a Markdown table.
+	 *
+	 * @param int                    $accountId  Bank account id
+	 * @param Camt053FileProcessor[] $processors Statements archived for the month
+	 * @param string                 $firstDay   First day of the month, Y-m-d
+	 * @param string                 $lastDay    Last day of the month, Y-m-d
+	 * @return array<int,string> Markdown lines, empty when nothing is left
+	 */
+	private function unreconciledTable(int $accountId, array $processors, string $firstDay, string $lastDay): array
+	{
+		global $langs;
+
+		$matcher = new BankStatementMatcher(1);
+		$dbLoader = new DatabaseBankStatementLoader($this->db, $langs);
+		$dbStatements = $dbLoader->loadStatements($firstDay, $lastDay, $accountId, $matcher->getDateTolerance());
+		if ($dbLoader->getError()) {
+			$this->error .= $dbLoader->getError() . '; ';
+			return array();
+		}
+
+		$fileStatement = Camt053ArchivedMonth::merge($processors, $accountId);
+		$dbStatement = $dbStatements[$accountId] ?? new Camt053Statement('', $accountId);
+
+		return Camt053UnreconciledTable::lines($matcher->compare($fileStatement, $dbStatement));
+	}
+
+	/**
 	 * Latest PostFinance closing balance of the month, read from the statements
 	 * archived under the account for that month and the following one.
 	 *
-	 * @param int    $accountId Bank account id
-	 * @param string $firstDay  First day of the month, Y-m-d
-	 * @param string $lastDay   Last day of the month, Y-m-d
+	 * @param int                    $accountId  Bank account id
+	 * @param Camt053FileProcessor[] $processors Statements archived for the month
+	 * @param string                 $firstDay   First day of the month, Y-m-d
+	 * @param string                 $lastDay    Last day of the month, Y-m-d
 	 * @return array{date:string,amount:float}|null Null when none was received
 	 */
-	private function closingBalance(int $accountId, string $firstDay, string $lastDay): ?array
+	private function closingBalance(int $accountId, array $processors, string $firstDay, string $lastDay): ?array
 	{
+		$nextMonth = Camt053ArchivedMonth::load($this->db, $accountId, date('Ym', strtotime($firstDay . ' +1 month')));
+
 		$found = null;
-		foreach (array(date('Ym', strtotime($firstDay)), date('Ym', strtotime($firstDay . ' +1 month'))) as $numReleve) {
-			foreach (Camt053ArchivedMonth::load($this->db, $accountId, $numReleve) as $processor) {
+		foreach (array($processors, $nextMonth) as $month) {
+			foreach ($month as $processor) {
 				foreach ($processor->getStatements() as $statement) {
 					$balance = $statement->getClosingBalance();
 					if ((int) $statement->getAccountId() !== $accountId || $balance === null

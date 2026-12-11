@@ -1,10 +1,14 @@
 # CHANGELOG CAMT053READERANDLINK FOR [DOLIBARR ERP CRM](https://www.dolibarr.org)
 
-## 2.5.1 (unreleased)
+## 2.6.0 (unreleased)
+### New Features
+- Detail the gap in the monthly report. Each account with statements received for the month shows the bank and Dolibarr balances side by side, links to its month screen, and when they differ lists every line of that screen still to reconcile, with its source, date, text and amount. The report only gave the two balances and the gap on one line, so finding where the gap came from meant opening the month screen. Accounts with no statement for the month are listed apart by name, instead of each one reporting a missing closing balance
+
 ### Bug Fixes
 - Read an invoice reference glued to other text in the transfer message, like `123456FA26020001`. Only a reference separated by a space or a punctuation sign was read, so the entry did not rank the invoice it names
 
 ### Tests
+- `Camt053UnreconciledTableTest.php` - the monthly report lists what is left to reconcile by date, one row per entry
 - `Camt053DocumentReferenceTest.php` - a reference glued to digits or letters before or after it is read
 
 ## 2.5.0 (2026-11-05)
