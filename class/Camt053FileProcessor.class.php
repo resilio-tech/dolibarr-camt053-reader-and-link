@@ -579,6 +579,18 @@ class Camt053FileProcessor
 	}
 
 	/**
+	 * Date of an entry, written by the bank either as a plain date or as a date and time.
+	 *
+	 * @param array  $entry <Ntry> structure
+	 * @param string $tag   ValDt or BookgDt
+	 * @return mixed
+	 */
+	private function entryDate(array $entry, string $tag)
+	{
+		return $this->getArrayValue($entry, array($tag, 'Dt'), $this->getArrayValue($entry, array($tag, 'DtTm')));
+	}
+
+	/**
 	 * Extract a single entry from XML structure
 	 *
 	 * @param array  $entry        Entry structure
@@ -600,9 +612,9 @@ class Camt053FileProcessor
 		}
 
 		// Get value date
-		$valueDateStr = $this->getArrayValue($entry, array('ValDt', 'Dt'));
+		$valueDateStr = $this->entryDate($entry, 'ValDt');
 		if (empty($valueDateStr)) {
-			$valueDateStr = $this->getArrayValue($entry, array('BookgDt', 'Dt'));
+			$valueDateStr = $this->entryDate($entry, 'BookgDt');
 		}
 
 		$valueDate = '';

@@ -737,6 +737,47 @@ class Camt053FileProcessorTest extends TestCase
 	}
 
 	/**
+	 * Entry dates written by the bank in each of their two forms
+	 *
+	 * @return array<string, array{0: array, 1: string}>
+	 */
+	public static function entryDateProvider(): array
+	{
+		return array(
+			'booking date and time' => array(array('BookgDt' => array('DtTm' => '2026-04-18T22:57:47.298704+02:00')), '2026-04-18'),
+			'value date and time' => array(array('ValDt' => array('DtTm' => '2026-04-18T23:30:00-05:00')), '2026-04-18'),
+			'plain value date' => array(array('ValDt' => array('Dt' => '2026-04-18')), '2026-04-18'),
+		);
+	}
+
+	/**
+	 * An entry is dated on the day the bank wrote, whether with or without a time
+	 *
+	 * @dataProvider entryDateProvider
+	 * @param array  $dates    Date tags of the entry
+	 * @param string $expected Expected value date
+	 * @return void
+	 */
+	public function testEntryDateIsReadInBothForms(array $dates, string $expected): void
+	{
+		$structure = array(
+			'BkToCstmrStmt' => array(
+				'GrpHdr' => array('MsgId' => 'TEST001', 'CreDtTm' => '2026-04-19T06:00:00'),
+				'Stmt' => array(
+					'Acct' => array('Id' => array('IBAN' => 'BE71096123456769')),
+					'Ntry' => array('Amt' => '2.90', 'CdtDbtInd' => 'DBIT') + $dates,
+				),
+			),
+		);
+
+		$processor = new Camt053FileProcessor($this->mockDb);
+		$this->assertTrue($processor->parseStructure($structure));
+
+		$entries = $processor->getStatements()[0]->getEntries();
+		$this->assertSame($expected, $entries[0]->getValueDate());
+	}
+
+	/**
 	 * Test parsing debit entry correctly sets negative amount
 	 *
 	 * @return void

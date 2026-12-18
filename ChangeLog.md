@@ -1,5 +1,12 @@
 # CHANGELOG CAMT053READERANDLINK FOR [DOLIBARR ERP CRM](https://www.dolibarr.org)
 
+## 2.6.1 (unreleased)
+### Bug Fixes
+- Read the date of an entry written with a time, like `<BookgDt><DtTm>2026-04-18T22:57:47+02:00</DtTm></BookgDt>`. Only the plain date form was read, so such an entry was imported without a date. The day is kept as the bank wrote it
+
+### Tests
+- `Camt053FileProcessorTest.php` - an entry is dated on the day the bank wrote, with or without a time
+
 ## 2.6.0 (2026-12-17)
 ### New Features
 - Detail the gap in the monthly report. Each account with statements received for the month shows the bank and Dolibarr balances side by side, links to its month screen, and when they differ lists every line of that screen still to reconcile, with its source, date, text and amount. The report only gave the two balances and the gap on one line, so finding where the gap came from meant opening the month screen. Accounts with no statement for the month are listed apart by name, instead of each one reporting a missing closing balance
