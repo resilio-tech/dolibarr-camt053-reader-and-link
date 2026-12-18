@@ -1,6 +1,6 @@
 # CHANGELOG CAMT053READERANDLINK FOR [DOLIBARR ERP CRM](https://www.dolibarr.org)
 
-## 2.6.1 (unreleased)
+## 2.6.1 (2026-12-18)
 ### Bug Fixes
 - Read the date of an entry written with a time, like `<BookgDt><DtTm>2026-04-18T22:57:47+02:00</DtTm></BookgDt>`. Only the plain date form was read, so such an entry was imported without a date. The day is kept as the bank wrote it
 
