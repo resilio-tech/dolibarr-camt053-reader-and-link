@@ -741,7 +741,7 @@ class Camt053FileProcessorTest extends TestCase
 	 *
 	 * @return array<string, array{0: array, 1: string}>
 	 */
-	public function entryDateProvider(): array
+	public static function entryDateProvider(): array
 	{
 		return array(
 			'booking date and time' => array(array('BookgDt' => array('DtTm' => '2026-04-18T22:57:47.298704+02:00')), '2026-04-18'),
